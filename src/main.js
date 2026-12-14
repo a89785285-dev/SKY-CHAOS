@@ -25,6 +25,7 @@ ground.position.y = -8;
 scene.add(ground);
 
 // Medium procedural city.
+const buildingColliders = [];
 const roadMat = new THREE.MeshStandardMaterial({ color: 0x303943, roughness: 1 });
 for (let i = -4; i <= 4; i++) {
   const roadX = new THREE.Mesh(new THREE.BoxGeometry(1800, 0.25, 13), roadMat);
@@ -48,6 +49,7 @@ for (let x = -8; x <= 8; x++) {
     );
     building.position.set(x * 90 + (z % 2) * 18, -8 + h / 2, z * 90 + (x % 2) * 14);
     scene.add(building);
+    buildingColliders.push({ x: building.position.x, z: building.position.z, halfX: w / 2 + 5, halfZ: d / 2 + 5, top: -8 + h });
   }
 }
 
@@ -104,7 +106,55 @@ plane.position.set(-220, 24, 0);
 scene.add(plane);
 
 let yaw = 0, pitch = 0, roll = 0, speed = 48, throttle = 0, vertical = 0, external = true;
-let gearDown = true, landed = false;
+let gearDown = true, landed = false, crashed = false, crashTimer = 0, slowMotion = 1;
+const crashEffects = [];
+let crashOverlay = null;
+
+function createCrashOverlay() {
+  crashOverlay = document.createElement('div');
+  crashOverlay.id = 'crash-overlay';
+  crashOverlay.innerHTML = '<div class="crash-card"><div class="crash-title">انتهت الجولة</div><div class="crash-subtitle">فقدت السيطرة على الطائرة</div><button id="restart-crash">إعادة المحاولة</button></div>';
+  document.body.appendChild(crashOverlay);
+  document.querySelector('#restart-crash').addEventListener('click', resetFlight);
+}
+
+function spawnCrashEffect(position) {
+  const core = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.95 }));
+  core.position.copy(position);
+  scene.add(core);
+  const light = new THREE.PointLight(0xff762e, 12, 95);
+  light.position.copy(position);
+  scene.add(light);
+  const particles = [];
+  const particleMats = [0xffc04a, 0xff6a2b, 0x555b60, 0xd8d0c4].map(color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 }));
+  for (let i = 0; i < 42; i++) {
+    const isSmoke = i > 23;
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(isSmoke ? 1.8 : 0.45 + Math.random() * 0.65, 8, 7), particleMats[isSmoke ? 2 : i % 2]);
+    mesh.position.copy(position);
+    const direction = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 1.5, Math.random() * 2 - 1).normalize();
+    particles.push({ mesh, velocity: direction.multiplyScalar(isSmoke ? 7 + Math.random() * 8 : 18 + Math.random() * 30), smoke: isSmoke });
+    scene.add(mesh);
+  }
+  crashEffects.push({ core, light, particles, age: 0, materials: particleMats });
+}
+
+function triggerCrash() {
+  if (crashed) return;
+  crashed = true;
+  landed = true;
+  crashTimer = 0;
+  slowMotion = 0.16;
+  spawnCrashEffect(plane.position.clone());
+  if (!crashOverlay) createCrashOverlay();
+  crashOverlay.classList.add('visible');
+}
+
+function resetFlight() {
+  plane.position.copy(startPosition);
+  yaw = 0; pitch = 0; roll = 0; speed = 48; throttle = 0; vertical = 0;
+  landed = false; crashed = false; crashTimer = 0; slowMotion = 1;
+  if (crashOverlay) crashOverlay.classList.remove('visible');
+}
 const startPosition = new THREE.Vector3(-220, 24, 0);
 const clock = new THREE.Clock();
 const status = document.querySelector('#status');
@@ -150,9 +200,7 @@ document.querySelector('#gear').onclick = () => {
   document.querySelector('#gear').textContent = gearDown ? 'العجلات: مفتوحة' : 'العجلات: مطوية';
 };
 document.querySelector('#reset').onclick = () => {
-  plane.position.copy(startPosition);
-  yaw = 0; pitch = 0; roll = 0; speed = 48; throttle = 0; vertical = 0;
-  landed = false;
+  resetFlight();
 };
 
 function updateCamera() {
@@ -169,7 +217,12 @@ function updateCamera() {
 
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.04);
+  const rawDt = Math.min(clock.getDelta(), 0.04);
+  const dt = rawDt * slowMotion;
+  if (crashed) {
+    crashTimer += rawDt;
+    slowMotion = THREE.MathUtils.lerp(slowMotion, 0.55, 0.018);
+  }
   yaw -= stickX * 0.65 * dt;
   pitch = THREE.MathUtils.clamp(pitch - stickY * 0.55 * dt, -0.55, 0.55);
   roll = THREE.MathUtils.lerp(roll, -stickX * 0.55, 0.08);
@@ -179,10 +232,38 @@ function animate() {
   plane.quaternion.copy(rotation);
   const forward = new THREE.Vector3(1, 0, 0).applyQuaternion(rotation);
   if (!landed) plane.position.addScaledVector(forward, speed * dt);
-  plane.position.y = THREE.MathUtils.clamp(plane.position.y + vertical * 16 * dt + pitch * 5 * dt, 18, 240);
+  plane.position.y = THREE.MathUtils.clamp(plane.position.y + vertical * 16 * dt + pitch * 5 * dt, -5.5, 240);
+  if (!crashed) {
+    const nearGround = plane.position.y <= -4.2;
+    const hitsBuilding = buildingColliders.some(b => Math.abs(plane.position.x - b.x) < b.halfX && Math.abs(plane.position.z - b.z) < b.halfZ && plane.position.y < b.top + 7);
+    if ((nearGround && speed > 25) || hitsBuilding) triggerCrash();
+  }
+  for (const effect of crashEffects) {
+    effect.age += rawDt;
+    const t = effect.age;
+    effect.core.scale.setScalar(1 + t * 8);
+    effect.core.material.opacity = Math.max(0, 0.9 - t * 0.8);
+    effect.light.intensity = Math.max(0, 12 * (1 - t / 1.5));
+    for (const p of effect.particles) {
+      p.mesh.position.addScaledVector(p.velocity, rawDt * (p.smoke ? 0.35 : 0.7));
+      p.velocity.y += (p.smoke ? 2.5 : -10) * rawDt;
+      p.mesh.scale.multiplyScalar(1 + rawDt * (p.smoke ? 0.65 : 0.15));
+      p.mesh.material.opacity = Math.max(0, 1 - t / (p.smoke ? 3.8 : 1.8));
+    }
+  }
+  for (let i = crashEffects.length - 1; i >= 0; i--) {
+    const e = crashEffects[i];
+    if (e.age > 4) {
+      scene.remove(e.core); scene.remove(e.light);
+      e.particles.forEach(p => scene.remove(p.mesh));
+      e.materials.forEach(m => m.dispose());
+      e.core.geometry.dispose(); e.core.material.dispose();
+      crashEffects.splice(i, 1);
+    }
+  }
   vertical *= 0.96;
   updateCamera();
-  status.textContent = `السرعة: ${Math.round(speed * 3.6)} كم/س · الارتفاع: ${Math.round(plane.position.y * 10)} م`;
+  status.textContent = crashed ? 'انتهت الجولة · اضغط إعادة المحاولة' : `السرعة: ${Math.round(speed * 3.6)} كم/س · الارتفاع: ${Math.round(plane.position.y * 10)} م`;
   renderer.render(scene, camera);
 }
 animate();
