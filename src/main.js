@@ -51,6 +51,23 @@ for (let x = -8; x <= 8; x++) {
   }
 }
 
+// Airport runway for takeoff and landing practice.
+const runwayMat = new THREE.MeshStandardMaterial({ color: 0x252c32, roughness: 1 });
+const runway = new THREE.Mesh(new THREE.BoxGeometry(620, 0.6, 72), runwayMat);
+runway.position.set(0, -7.35, 0);
+scene.add(runway);
+const markingMat = new THREE.MeshBasicMaterial({ color: 0xe8e8df });
+for (let x = -270; x <= 270; x += 45) {
+  const mark = new THREE.Mesh(new THREE.BoxGeometry(20, 0.12, 1.5), markingMat);
+  mark.position.set(x, -7.02, 0);
+  scene.add(mark);
+}
+for (const side of [-1, 1]) {
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(600, 0.12, 1), markingMat);
+  edge.position.set(0, -7.02, side * 33);
+  scene.add(edge);
+}
+
 // Simple non-combat player aircraft model.
 const plane = new THREE.Group();
 const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe7e9eb, metalness: 0.2, roughness: 0.5 });
@@ -69,10 +86,26 @@ plane.add(tail);
 const fin = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.5, 0.25), wingMat);
 fin.position.set(-5.2, 1.2, 0);
 plane.add(fin);
-plane.position.set(0, 65, 0);
+// Retractable landing gear (visual toggle only).
+const gear = new THREE.Group();
+const wheelMat = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.95 });
+for (const z of [-2.2, 2.2]) {
+  const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.4, 8), bodyMat);
+  strut.position.set(-1.4, -1.8, z);
+  gear.add(strut);
+  const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.32, 12), wheelMat);
+  wheel.rotation.x = Math.PI / 2;
+  wheel.position.set(-1.4, -3, z);
+  gear.add(wheel);
+}
+plane.add(gear);
+gear.visible = true;
+plane.position.set(-220, 24, 0);
 scene.add(plane);
 
 let yaw = 0, pitch = 0, roll = 0, speed = 48, throttle = 0, vertical = 0, external = true;
+let gearDown = true, landed = false;
+const startPosition = new THREE.Vector3(-220, 24, 0);
 const clock = new THREE.Clock();
 const status = document.querySelector('#status');
 const loading = document.querySelector('#loading');
@@ -111,6 +144,16 @@ document.querySelector('#down').onclick = () => vertical = Math.max(-1, vertical
 document.querySelector('#throttle').onclick = () => throttle = Math.min(1, throttle + 0.15);
 document.querySelector('#brake').onclick = () => throttle = Math.max(-1, throttle - 0.15);
 document.querySelector('#camera').onclick = () => external = !external;
+document.querySelector('#gear').onclick = () => {
+  gearDown = !gearDown;
+  gear.visible = gearDown;
+  document.querySelector('#gear').textContent = gearDown ? 'العجلات: مفتوحة' : 'العجلات: مطوية';
+};
+document.querySelector('#reset').onclick = () => {
+  plane.position.copy(startPosition);
+  yaw = 0; pitch = 0; roll = 0; speed = 48; throttle = 0; vertical = 0;
+  landed = false;
+};
 
 function updateCamera() {
   if (external) {
@@ -135,7 +178,7 @@ function animate() {
   const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
   plane.quaternion.copy(rotation);
   const forward = new THREE.Vector3(1, 0, 0).applyQuaternion(rotation);
-  plane.position.addScaledVector(forward, speed * dt);
+  if (!landed) plane.position.addScaledVector(forward, speed * dt);
   plane.position.y = THREE.MathUtils.clamp(plane.position.y + vertical * 16 * dt + pitch * 5 * dt, 18, 240);
   vertical *= 0.96;
   updateCamera();
