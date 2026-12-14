@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #101820; font-family: Arial, sans-serif; touch-action: none; }
+canvas { display: block; position: fixed; inset: 0; }
+#hud { position: fixed; z-index: 2; top: 12px; left: 12px; right: 12px; color: white; pointer-events: none; text-shadow: 0 2px 5px #000; }
+.brand { font-weight: 900; letter-spacing: 2px; font-size: 20px; }
+.brand span { font-size: 9px; background: #a8d45a; color: #18220d; padding: 4px 6px; border-radius: 4px; margin-left: 7px; }
+#status { margin-top: 8px; font-size: 13px; background: #101820aa; display: inline-block; padding: 7px 10px; border-radius: 8px; }
+.help { margin-top: 6px; font-size: 11px; color: #f2f5f7; background: #10182088; display: table; padding: 6px 8px; border-radius: 7px; }
+#stick { position: fixed; z-index: 3; left: 22px; bottom: 24px; width: 116px; height: 116px; border: 2px solid #ffffff88; border-radius: 50%; background: #15233066; display: grid; place-items: center; touch-action: none; }
+#knob { width: 48px; height: 48px; border-radius: 50%; background: #d7e8f0cc; border: 2px solid white; pointer-events: none; }
+#controls { position: fixed; z-index: 3; right: 14px; bottom: 20px; display: grid; grid-template-columns: repeat(2, 76px); gap: 8px; }
+button { border: 1px solid #ffffff99; background: #162b3ddd; color: white; border-radius: 12px; min-height: 45px; font-weight: bold; font-size: 12px; touch-action: manipulation; }
+button:active { background: #3c7894; }
+#camera { grid-column: span 2; }
+#loading { position: fixed; z-index: 5; inset: 0; display: grid; place-items: center; background: #101820; color: white; font-size: 18px; transition: opacity .4s; }
+#loading.hidden { opacity: 0; pointer-events: none; }
+@media (min-width: 700px) { #controls { grid-template-columns: repeat(2, 100px); } button { min-height: 52px; } #stick { width: 140px; height: 140px; } }
