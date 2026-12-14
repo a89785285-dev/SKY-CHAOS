@@ -9,11 +9,17 @@ const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 18
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
 renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 scene.add(new THREE.HemisphereLight(0xddeeff, 0x53606a, 2));
 const sun = new THREE.DirectionalLight(0xffffff, 2);
 sun.position.set(120, 220, 80);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -260; sun.shadow.camera.right = 260;
+sun.shadow.camera.top = 260; sun.shadow.camera.bottom = -260;
 scene.add(sun);
 
 const ground = new THREE.Mesh(
@@ -22,7 +28,26 @@ const ground = new THREE.Mesh(
 );
 ground.rotation.x = -Math.PI / 2;
 ground.position.y = -8;
+ground.receiveShadow = true;
 scene.add(ground);
+
+// Soft volumetric-style cloud clusters: lightweight layered sprites made from 3D puffs.
+const cloudGroups = [];
+const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 1, transparent: true, opacity: 0.88 });
+for (let i = 0; i < 22; i++) {
+  const cloud = new THREE.Group();
+  const baseX = ((i * 173) % 1500) - 750;
+  const baseZ = ((i * 251) % 1300) - 650;
+  for (let p = 0; p < 5; p++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(10 + ((i + p * 3) % 7), 10, 8), cloudMaterial);
+    puff.position.set((p - 2) * 12, (p % 2) * 3, Math.sin(p * 1.4) * 8);
+    puff.scale.set(1.6, 0.72, 1);
+    cloud.add(puff);
+  }
+  cloud.position.set(baseX, 115 + (i % 4) * 16, baseZ);
+  scene.add(cloud);
+  cloudGroups.push(cloud);
+}
 
 // Medium procedural city.
 const buildingColliders = [];
@@ -88,6 +113,12 @@ plane.add(tail);
 const fin = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.5, 0.25), wingMat);
 fin.position.set(-5.2, 1.2, 0);
 plane.add(fin);
+// Tinted cockpit canopy for a more finished aircraft silhouette.
+const canopy = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshPhysicalMaterial({ color: 0x4c91ad, metalness: 0.25, roughness: 0.16, transparent: true, opacity: 0.78, clearcoat: 1 }));
+canopy.scale.set(3.1, 1.05, 1.55);
+canopy.position.set(2.2, 1.05, 0);
+plane.add(canopy);
+plane.traverse(object => { if (object.isMesh) object.castShadow = true; });
 // Retractable landing gear (visual toggle only).
 const gear = new THREE.Group();
 const wheelMat = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.95 });
