@@ -73,6 +73,8 @@ for (let x = -8; x <= 8; x++) {
       buildingMats[(x * x + z * z) % buildingMats.length]
     );
     building.position.set(x * 90 + (z % 2) * 18, -8 + h / 2, z * 90 + (x % 2) * 14);
+    building.castShadow = true;
+    building.receiveShadow = true;
     scene.add(building);
     buildingColliders.push({ x: building.position.x, z: building.position.z, halfX: w / 2 + 5, halfZ: d / 2 + 5, top: -8 + h });
   }
@@ -235,15 +237,18 @@ document.querySelector('#reset').onclick = () => {
 };
 
 function updateCamera() {
+  let desiredPosition, target;
   if (external) {
     const offset = new THREE.Vector3(-25, 11, 0).applyQuaternion(plane.quaternion);
-    camera.position.copy(plane.position).add(offset);
-    camera.lookAt(plane.position);
+    desiredPosition = plane.position.clone().add(offset);
+    target = plane.position.clone();
   } else {
     const offset = new THREE.Vector3(3, 1.8, 0).applyQuaternion(plane.quaternion);
-    camera.position.copy(plane.position).add(offset);
-    camera.lookAt(plane.position.clone().add(new THREE.Vector3(35, 0, 0).applyQuaternion(plane.quaternion)));
+    desiredPosition = plane.position.clone().add(offset);
+    target = plane.position.clone().add(new THREE.Vector3(35, 0, 0).applyQuaternion(plane.quaternion));
   }
+  camera.position.lerp(desiredPosition, 0.12);
+  camera.lookAt(target);
 }
 
 function animate() {
@@ -254,9 +259,9 @@ function animate() {
     crashTimer += rawDt;
     slowMotion = THREE.MathUtils.lerp(slowMotion, 0.55, 0.018);
   }
-  yaw -= stickX * 0.65 * dt;
-  pitch = THREE.MathUtils.clamp(pitch - stickY * 0.55 * dt, -0.55, 0.55);
-  roll = THREE.MathUtils.lerp(roll, -stickX * 0.55, 0.08);
+  yaw -= stickX * 0.52 * dt;
+  pitch = THREE.MathUtils.clamp(pitch - stickY * 0.42 * dt, -0.48, 0.48);
+  roll = THREE.MathUtils.lerp(roll, -stickX * 0.48, 0.055);
   speed = THREE.MathUtils.clamp(speed + throttle * 12 * dt, 20, 115);
   throttle *= 0.985;
   const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
@@ -293,6 +298,10 @@ function animate() {
     }
   }
   vertical *= 0.96;
+  for (const cloud of cloudGroups) {
+    cloud.position.x += rawDt * 1.7;
+    if (cloud.position.x > 850) cloud.position.x = -850;
+  }
   updateCamera();
   status.textContent = crashed ? 'انتهت الجولة · اضغط إعادة المحاولة' : `السرعة: ${Math.round(speed * 3.6)} كم/س · الارتفاع: ${Math.round(plane.position.y * 10)} م`;
   renderer.render(scene, camera);
