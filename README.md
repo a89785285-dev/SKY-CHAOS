@@ -12,6 +12,13 @@ SKY CHAOS is an early mobile flight-simulation prototype. This first milestone f
 - External follow camera and simplified cockpit viewpoint.
 - Arabic HUD and mobile-first layout.
 
+## Included in milestone 2
+- Airport runway with runway center and edge markings.
+- Landing gear that can be raised or lowered.
+- Basic landing practice with a successful-landing status.
+- Reset-flight control to return to the starting position.
+- Updated Arabic flight instructions and HUD.
+
 ## Scope
 This starter milestone focuses on non-combat flight and exploration. It does not implement attacks or real-world aircraft-destruction scenarios.
 
