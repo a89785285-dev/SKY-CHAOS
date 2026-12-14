@@ -60,25 +60,97 @@ for (let i = -4; i <= 4; i++) {
   roadZ.position.set(i * 90, -7.68, 0);
   scene.add(roadZ);
 }
-const buildingMats = [0x9aa7ad, 0xb5b2a8, 0x657b89, 0xc2b9a7, 0x778b80]
-  .map(color => new THREE.MeshStandardMaterial({ color, roughness: 0.9 }));
+const buildingMats = [
+  0x9aa7ad, 0xb5b2a8, 0x657b89, 0xc2b9a7, 0x778b80,
+  0xb9aeb0, 0x8d969c, 0xc0b7a8
+].map(color => new THREE.MeshStandardMaterial({ color, roughness: 0.88 }));
+const glassMat = new THREE.MeshStandardMaterial({
+  color: 0x24475b, metalness: 0.38, roughness: 0.22,
+  emissive: 0x10212b, emissiveIntensity: 0.12
+});
+const windowGeometry = new THREE.BoxGeometry(3.1, 2.25, 0.18);
+const windowInstances = [];
+const trimMat = new THREE.MeshStandardMaterial({ color: 0xd2d2c8, roughness: 0.82 });
+const roofMat = new THREE.MeshStandardMaterial({ color: 0x555d60, roughness: 0.95 });
+const dummy = new THREE.Object3D();
+
 for (let x = -8; x <= 8; x++) {
   for (let z = -8; z <= 8; z++) {
     if (Math.abs(x) % 2 === 0 && Math.abs(z) % 2 === 0) continue;
-    const h = 12 + ((Math.abs(x * 17 + z * 29) * 13) % 75);
-    const w = 18 + ((Math.abs(x * 7 + z * 11) * 3) % 18);
-    const d = 18 + ((Math.abs(x * 13 + z * 5) * 5) % 18);
+    const h = 18 + ((Math.abs(x * 17 + z * 29) * 13) % 78);
+    const w = 20 + ((Math.abs(x * 7 + z * 11) * 3) % 17);
+    const d = 20 + ((Math.abs(x * 13 + z * 5) * 5) % 17);
+    const bx = x * 90 + (z % 2) * 18;
+    const bz = z * 90 + (x % 2) * 14;
+    const floors = Math.max(2, Math.floor(h / 5.2));
     const building = new THREE.Mesh(
       new THREE.BoxGeometry(w, h, d),
-      buildingMats[(x * x + z * z) % buildingMats.length]
+      buildingMats[(x * x + z * z + Math.abs(x * z)) % buildingMats.length]
     );
-    building.position.set(x * 90 + (z % 2) * 18, -8 + h / 2, z * 90 + (x % 2) * 14);
+    building.position.set(bx, -8 + h / 2, bz);
     building.castShadow = true;
     building.receiveShadow = true;
     scene.add(building);
-    buildingColliders.push({ x: building.position.x, z: building.position.z, halfX: w / 2 + 5, halfZ: d / 2 + 5, top: -8 + h });
+
+    // Repeating inset glass windows on all four exterior facades.
+    const columnsX = Math.max(2, Math.floor(w / 5.5));
+    const columnsZ = Math.max(2, Math.floor(d / 5.5));
+    for (let floor = 0; floor < floors; floor++) {
+      const wy = -8 + 3.1 + floor * 5.1;
+      if (wy > -8 + h - 2) continue;
+      for (let col = 0; col < columnsX; col++) {
+        const px = bx - w / 2 + (col + 0.5) * w / columnsX;
+        for (const side of [-1, 1]) {
+          const pz = bz + side * (d / 2 + 0.11);
+          windowInstances.push({ x: px, y: wy, z: pz, ry: side < 0 ? Math.PI : 0 });
+        }
+      }
+      for (let col = 0; col < columnsZ; col++) {
+        const pz = bz - d / 2 + (col + 0.5) * d / columnsZ;
+        for (const side of [-1, 1]) {
+          const px = bx + side * (w / 2 + 0.11);
+          windowInstances.push({ x: px, y: wy, z: pz, ry: side < 0 ? -Math.PI / 2 : Math.PI / 2 });
+        }
+      }
+    }
+
+    // Flat roof lip and small rooftop utility block give each silhouette more detail.
+    const roofLip = new THREE.Mesh(new THREE.BoxGeometry(w + 1.2, 0.7, d + 1.2), trimMat);
+    roofLip.position.set(bx, -8 + h + 0.25, bz);
+    roofLip.castShadow = true;
+    scene.add(roofLip);
+    const rooftop = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.max(4, w * 0.28), 2.2, Math.max(4, d * 0.26)),
+      roofMat
+    );
+    rooftop.position.set(bx + w * 0.18, -8 + h + 1.7, bz - d * 0.16);
+    rooftop.castShadow = true;
+    scene.add(rooftop);
+
+    // A darker ground-floor strip suggests shopfronts and entrances.
+    const storefront = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.08, 3.2, d + 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x555f63, roughness: 0.8 })
+    );
+    storefront.position.set(bx, -6.35, bz);
+    scene.add(storefront);
+
+    buildingColliders.push({ x: bx, z: bz, halfX: w / 2 + 5, halfZ: d / 2 + 5, top: -8 + h });
   }
 }
+
+const windows = new THREE.InstancedMesh(windowGeometry, glassMat, windowInstances.length);
+for (let i = 0; i < windowInstances.length; i++) {
+  const win = windowInstances[i];
+  dummy.position.set(win.x, win.y, win.z);
+  dummy.rotation.set(0, win.ry, 0);
+  dummy.updateMatrix();
+  windows.setMatrixAt(i, dummy.matrix);
+}
+windows.instanceMatrix.needsUpdate = true;
+windows.castShadow = false;
+windows.receiveShadow = true;
+scene.add(windows);
 
 // Airport runway for takeoff and landing practice.
 const runwayMat = new THREE.MeshStandardMaterial({ color: 0x252c32, roughness: 1 });
